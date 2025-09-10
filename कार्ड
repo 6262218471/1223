@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>52 कार्ड्स App</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b79d0">
+<style>
+/* यहाँ पिछले मोबाइल फ्रेंडली CSS रख सकते हैं */
+body{font-family:sans-serif;margin:10px;background:#f3f3f3;color:#111;}
+h1{text-align:center;}
+p{text-align:center;color:#555;}
+.container{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;}
+.deck, .drop-zone{background:#fff;padding:10px;border-radius:8px;flex:1;min-width:150px;box-shadow:0 1px 3px rgba(0,0,0,0.2);}
+.deck h3, .drop-zone h3{text-align:center;margin-top:0;}
+.card{background:#f8f9fa;margin:3px;padding:8px;text-align:center;border-radius:6px;cursor:pointer;user-select:none;box-shadow:0 1px 2px rgba(0,0,0,0.2);font-size:14px;}
+.hearts,.diamonds{color:red;}
+.clubs,.spades{color:black;}
+.drop-zone{min-height:140px;border:2px dashed #bbb;display:flex;flex-wrap:wrap;justify-content:flex-start;align-content:flex-start;gap:5px;}
+.dragging{opacity:0.5;}
+button{margin-top:10px;padding:8px 12px;border:none;border-radius:6px;background:#0b79d0;color:#fff;cursor:pointer;font-size:14px;}
+#result{margin-top:10px;background:#fff;padding:10px;border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,0.2);}
+.deck-display{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;justify-content:center;}
+.deck-display .deck{flex:1;min-width:150px;background:#f9f9f9;padding:10px;border-radius:8px;}
+</style>
+</head>
+<body>
+
+<h1>52 कार्ड्स Drag & Drop App</h1>
+<p>कार्ड को खंड A या B में ड्रैग करें। Merge & Split और Reset करें।</p>
+
+<div class="container">
+  <div class="deck" id="allCards"><h3>सभी कार्ड्स</h3></div>
+  <div class="drop-zone" id="deckA"><h3>खंड A (Max 26)</h3></div>
+  <div class="drop-zone" id="deckB"><h3>खंड B (Max 26)</h3></div>
+</div>
+
+<div style="text-align:center;">
+  <button onclick="mergeSplit()">Merge & Split</button>
+  <button onclick="resetAll()">Reset</button>
+</div>
+
+<div id="result"></div>
+
+<script>
+  // Service Worker registration
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.register('service-worker.js')
+    .then(()=>console.log('Service Worker Registered'))
+    .catch(err=>console.log(err));
+  }
+
+  const suits = ['♥','♦','♣','♠'];
+  const ranks = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+  const allCardsDiv = document.getElementById('allCards');
+  const deckA = document.getElementById('deckA');
+  const deckB = document.getElementById('deckB');
+
+  let cards = [];
+  let initialCards = [];
+
+  suits.forEach(s=>{
+    ranks.forEach(r=>{
+      cards.push({rank:r, suit:s, id:r+s});
+    });
+  });
+  initialCards = [...cards];
+
+  function createCardElement(card){
+    const div = document.createElement('div');
+    div.className='card ' + (card.suit==='♥'||card.suit==='♦'?'hearts':'clubs');
+    div.textContent=card.rank + card.suit;
+    div.draggable=true;
+    div.id = card.id;
+
+    div.addEventListener('dragstart', e=>{
+      e.dataTransfer.setData('text/plain', card.id);
+      setTimeout(()=>div.classList.add('dragging'),0);
+    });
+    div.addEventListener('dragend', e=>{
+      div.classList.remove('dragging');
+    });
+    return div;
+  }
+
+  function renderAllCards(){
+    allCardsDiv.innerHTML = '<h3>सभी कार्ड्स</h3>';
+    cards.forEach(c=>allCardsDiv.appendChild(createCardElement(c)));
+  }
+
+  function allowDrop(e){ e.preventDefault(); }
+  function dropCard(e, zone){
+    e.preventDefault();
+    const id = e.dataTransfer.getData('text/plain');
+    const card = document.getElementById(id);
+    if(zone.id==='deckA' && zone.querySelectorAll('.card').length>=26) return alert("खंड A में अधिकतम 26 कार्ड्स हैं");
+    if(zone.id==='deckB' && zone.querySelectorAll('.card').length>=26) return alert("खंड B में अधिकतम 26 कार्ड्स हैं");
+    zone.appendChild(card);
+  }
+
+  deckA.addEventListener('dragover', allowDrop);
+  deckB.addEventListener('dragover', allowDrop);
+  deckA.addEventListener('drop', e=>dropCard(e, deckA));
+  deckB.addEventListener('drop', e=>dropCard(e, deckB));
+
+  renderAllCards();
+
+  function mergeSplit(){
+    let A = Array.from(deckA.querySelectorAll('.card')).map(c=>c.textContent);
+    let B = Array.from(deckB.querySelectorAll('.card')).map(c=>c.textContent);
+
+    const remaining = Array.from(allCardsDiv.querySelectorAll('.card')).map(c=>c.textContent);
+    remaining.forEach(c=>{
+      if(A.length<26) A.push(c);
+      else B.push(c);
+    });
+
+    const deck = [...A,...B];
+    const newA = deck.filter((_,i)=>i%2===0);
+    const newB = deck.filter((_,i)=>i%2!==0);
+
+    const resultDiv = document.getElementById('result');
+    resultDiv.innerHTML = `
+      <div class="deck-display">
+        <div class="deck"><h3>नया खंड A</h3>${newA.map(c=>`<div class="card">${c}</div>`).join('')}</div>
+        <div class="deck"><h3>नया खंड B</h3>${newB.map(c=>`<div class="card">${c}</div>`).join('')}</div>
+      </div>
+    `;
+  }
+
+  function resetAll(){
+    deckA.innerHTML = '<h3>खंड A (Max 26)</h3>';
+    deckB.innerHTML = '<h3>खंड B (Max 26)</h3>';
+    cards = [...initialCards];
+    renderAllCards();
+    document.getElementById('result').innerHTML='';
+  }
+</script>
+
+</body>
+</html>
